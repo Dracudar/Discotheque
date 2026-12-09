@@ -2,7 +2,7 @@
 
 Outils pour indexer et documenter une discothèque personnelle (fichiers FLAC, ALAC, MP3, AAC, Opus), avec une règle avant tout : **la musique est en lecture seule**. Le programme travaille sur des copies : toute écriture sur la musique (tags, remplacement d'un fichier par sa copie retravaillée) passe par un lot validé, journalisé et réversible, et ce qui est retiré part dans une corbeille.
 
-> **État : étape 0 terminée** (socle) ; étape 1 (base SQLite) en cours. La feuille de route complète est dans [`docs/README.md`](docs/README.md).
+> **État : étape 0 terminée** (socle) ; étape 1 (bases de données : PostgreSQL comme base principale) en cours. La feuille de route complète est dans [`docs/README.md`](docs/README.md).
 
 ## Fonctionnalités
 
@@ -15,6 +15,8 @@ Outils pour indexer et documenter une discothèque personnelle (fichiers FLAC, A
 - **Analyses qualité par piste, en un seul décodage** : intégrité, spectre (faux lossless, faux Hi-Res, faux 24 bits), ReplayGain 2 avec crête vraie ×8, plage dynamique, écrêtage, empreinte AcoustID.
 - **Application de bureau (Qt)** : pages par album, artiste, projet (BO, OST, comédies musicales) et compositeur, recherche globale, artistes favoris, et configurateur pour régler le programme sans éditer de fichier. Plus tard, une interface web servie par un serveur local.
 - **Suivi** des achats (Qobuz) et des nouveautés (MusicBrainz), paroles synchronisées, traductions.
+- **Plusieurs appareils** : base principale PostgreSQL, copies locales hors ligne (portable, baladeur) synchronisées, transferts vérifiés et arrivées externes contrôlées en quarantaine.
+- **Lecteur** articulé autour de la base, en Hi-Res sans perte : dans l'application de bureau et sur Android, avec télécommande.
 
 ## Organisation de la discothèque
 
@@ -23,6 +25,7 @@ Tout part d'un dossier racine. Les dossiers de musique y sont rangés par catég
 ```
 <racine>/
 ├── Artists/, Compilations/, Soundtrack/…   musique, par catégorie (voir docs/README.md)
+├── _quarantine/            arrivées externes, contrôlées avant _sort (à venir)
 ├── _sort/                  arrivées : baladeur, RIP de CD ou achats numériques (à trier)
 ├── _playlists/             playlists du baladeur
 ├── _bot/                   installation de production (version compilée)
@@ -32,8 +35,7 @@ Tout part d'un dossier racine. Les dossiers de musique y sont rangés par catég
 │   ├── _log/               journal de toutes les actions du bot
 │   └── config.toml         réglages personnels, facultatif (la racine s'en déduit)
 ├── _data/                  données générées (spectrogrammes…), régénérables
-│   ├── _base/              index SQLite (jamais effacé : long à reconstruire)
-│   └── _cache/             réponses des services en ligne
+│   └── _base/              exports quotidiens de la base PostgreSQL (jamais effacés)
 └── _workspace/             travail du bot, toujours sur des copies
     ├── _process/           copies en cours de traitement, jetables
     ├── _in_review/         résultats en attente de validation
