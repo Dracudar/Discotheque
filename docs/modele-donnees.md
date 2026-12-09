@@ -1,6 +1,6 @@
 # Modèle de données
 
-Ce document décrit **ce que la base doit représenter** : les entités, leurs identifiants, les tables, leurs champs et leurs liaisons, et la correspondance avec les tags des fichiers. C'est le point de départ du schéma SQLite (#32), qui s'écrira **en mode mentor** : ce document ne contient pas de SQL, les types, contraintes et index se décident pendant l'écriture du schéma.
+Ce document décrit **ce que la base doit représenter** : les entités, leurs identifiants, les tables, leurs champs et leurs liaisons, et la correspondance avec les tags des fichiers. C'est le point de départ du schéma de la base principale PostgreSQL (#122, qui remplace #32 depuis le 2026.12.09), qui s'écrira **en mode mentor** : ce document ne contient pas de SQL, les types, contraintes et index se décident pendant l'écriture du schéma.
 
 État : **proposition v0 du 2026.10.28**, issue des discussions de #114. Les points encore ouverts sont listés à la fin. Tous les exemples sont inventés.
 
@@ -32,7 +32,9 @@ Format : **une lettre de type, un tiret, une partie aléatoire**, par exemple `A
 | **L** | label, éditeur | `label` |
 | **S** | studio : développement de jeux, production de films | `studio` |
 
-Éditions, lignes de tracklist et fichiers n'ont que l'entier interne (identifiant public à ajouter si un besoin apparaît).
+Éditions et lignes de tracklist n'ont que l'entier interne (identifiant public à ajouter si un besoin apparaît). **Les fichiers reçoivent un identifiant public** (décision du 2026.12.09) : un fichier copié sur un autre appareil (baladeur) garde son identité, pour que les écoutes et les files de lecture le retrouvent ; lettre et format à fixer avec le schéma.
+
+Un identifiant créé sur une **copie locale** (édition `light`, application Android) est **provisoire** jusqu'à confirmation par le serveur. Une vraie collision est détectée par la contrainte d'unicité : le serveur tire un nouvel identifiant et renvoie la correspondance à l'appareil. Un doublon (la même chose créée sur deux appareils) est fusionné après validation, avec `redirect`.
 
 ## 3. Vue d'ensemble
 
@@ -305,7 +307,42 @@ Plusieurs fichiers sur **la même ligne de tracklist** sont un **doublon** (sign
 
 **`redirect`** : `entity_kind`, `old_public_id`, `new_public_id`, date, lot. Une page, une surcharge ou un tag qui cite l'ancien identifiant est redirigé.
 
-Les tables de travail (lots, actions et décisions, renommages, corbeille, file de demandes, signalements, liste d'achats) sont décrites dans les commentaires de #32 et ne sont pas reprises ici.
+Les tables de travail (lots, actions et décisions, renommages, corbeille, file de demandes, signalements, liste d'achats) sont décrites dans les commentaires de #32 (repris par #122) et ne sont pas reprises ici.
+
+### 4.8 Appareils, transferts et synchronisations (2026.12.09)
+
+**`device`** : un appareil.
+
+| Champ | Contenu |
+|---|---|
+| `id`, `name` | identifiant, nom |
+| `kind` | `desktop`, `laptop`, `phone`, `dap`, `server` (système chaud, allumé en permanence, porte la base), `nas` (stockage froid, archive), `removable` (clé USB, carte microSD) |
+| `trust` | `own` (appareil du propriétaire) ou `external` (appareil d'un tiers) |
+| `os`, `os_version`, `arch` | système (`windows`, `linux`, `android`), version, architecture (`x86-64`, `arm64`) |
+
+**`device_state`** : état daté d'un appareil, une nouvelle ligne à chaque changement (signalé au démarrage) : système, version, architecture, édition, version du logiciel, version du schéma de sa base, date de début. Les tâches, transferts, synchronisations et rapports renvoient à un état, pas seulement à l'appareil : on retrouve l'état exact au moment des faits sans fouiller l'historique.
+
+**`software_kind`** : les rôles logiciels (`server`, `worker`, `sender`, `ui`, `player`, `remote`, `review`, `archive`).
+
+**`device_software`** : rôles activés sur un appareil, avec l'édition (`full`, `light`, APK, ou une implémentation à part comme un script d'envoi), la version et l'état (actif ou non). Un appareil sans rôle (clé USB, baladeur sans l'application) ne sert que de support de transport.
+
+**`transfer`** : un fichier transféré d'un appareil à un autre.
+
+| Champ | Contenu |
+|---|---|
+| `origin_state_id`, `destination_state_id` | état des deux appareils au moment du transfert |
+| empreintes | SHA-256 du fichier à l'origine (manifeste) et à l'arrivée |
+| étapes | heures d'envoi, de réception, de vérification, d'accusé, de mise à la corbeille d'origine |
+| `result` | vérifié de bout en bout, vérifié à l'arrivée seulement (sans manifeste), refusé (quarantaine), conflit |
+
+**`sync`** : un échange entre la base principale et une base locale (copie `light` ou Android) : état de l'appareil, version de schéma de chaque côté, différences envoyées, opérations reçues, conflits.
+
+### 4.9 Données de référence et données de l'utilisateur
+
+- **Données de référence** (catalogue, analyses, pages) : la base principale fait foi. Elles descendent vers les copies locales, en lecture seule, sous forme de différences tirées d'un **journal des changements**.
+- **Données de l'utilisateur** (playlists, favoris, files de lecture, écoutes, demandes, décisions) : modifiables sur tous les appareils. Elles se synchronisent **par opérations** (ajouté, retiré, déplacé, favori posé), fusionnées à partir de la dernière version commune ; seul un ordre contradictoire dans une playlist part en validation.
+- **Profil léger** : le sous-ensemble des données de référence copié sur un appareil qui affiche des pages ou lit de la musique (discographie : artistes, albums, pistes, fichiers présents sur l'appareil ; pas de mesures, spectres ni rapports). Défini une fois, partagé par l'édition `light` et l'application Android.
+- **Cache** des services en ligne : schéma `cache` à part, tables non journalisées, exclu des exports.
 
 ## 5. Correspondance avec les tags
 
@@ -344,3 +381,5 @@ Les tags d'un fichier sont **déduits de la base** et écrits par lots validés.
 - [ ] Forme de `source` et `state` : colonnes sur chaque table, ou table de surcharges commune.
 - [ ] Synchronisation : contenu LRC brut ou une ligne par vers.
 - [ ] Signe des marqueurs dans les titres, quand un nom de sortie contient lui-même des crochets (#82).
+- [ ] Lettre et format de l'identifiant public des fichiers ; marquage des identifiants provisoires.
+- [ ] Forme du journal des changements et des opérations de l'utilisateur (une table commune ou une par type de donnée).
