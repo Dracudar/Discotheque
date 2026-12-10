@@ -71,6 +71,7 @@ web ──────► mod/catalog ───┤                      │
 - Les requêtes de lecture communes aux deux interfaces remontent dans `backend/`.
 - L'IA est facultative : sans elle, les traductions sont simplement absentes de la base.
 - **Copies locales** (édition `light`, application Android) : elles travaillent toujours sur leur base SQLite, connectées ou non, et se synchronisent avec la base principale. Les données de référence descendent en lecture seule ; les données de l'utilisateur et les demandes remontent par opérations. Même principe : une demande est écrite dans la base (locale), puis traitée par le mod concerné une fois synchronisée.
+- **Schémas de la base** : `library` (la discothèque, écrite par les mods), `userdata` (données de chaque utilisateur, écrites à la demande des interfaces), `cache` (réponses des services en ligne). Les interfaces n'affichent que les onglets et les données permis par le rôle du compte.
 - **Éditions** : l'édition `light` est construite sans `mod/analysis` ni `mod/ai` ; la règle de dépendance (un mod n'importe jamais un autre mod) rend ce découpage possible sans toucher au code.
 
 ## Où ranger un nouveau module

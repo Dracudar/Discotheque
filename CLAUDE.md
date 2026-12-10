@@ -50,7 +50,7 @@ Détail dans `docs/ARCHITECTURE.md` (même convention que Morphoz_SnackApp, bran
    - un journal (`journal.csv`) ;
    - un script d'annulation.
 4. **Le développement se fait sur une copie de travail (sandbox)** : en développement, `paths.root` pointe vers elle.
-5. **Rien n'est supprimé directement.** Ce qui doit disparaître va dans `_workspace\_bin\<lot>\` (`paths.trash`). Un lot y reste jusqu'à ce que Dracudar vide la corbeille. La purge est **désactivée par défaut** (`trash.retention_days = 0`) : un nombre de jours l'active, et le bot supprime alors chaque lot ce nombre de jours après son entrée (`src.backend.trash` ; `disco purge` à la main, lancement automatique avec la surveillance des données, jalon 4). Chaque lot est noté dans le journal de la corbeille (`_bot\_log\bin_journal.jsonl`, qui fait foi et n'est jamais purgé) et dans un manifeste `_lot.json` dans son dossier. L'âge se compte depuis la date du journal, un lot est purgé en entier, et un lot absent du journal ou dont le manifeste ne correspond pas n'est jamais purgé : il est signalé.
+5. **Rien n'est supprimé directement.** Ce qui doit disparaître va dans `_workspace\_bin\<lot>\` (`paths.trash`). Un lot y reste jusqu'à ce que Dracudar vide la corbeille. La purge est **désactivée par défaut** (`trash.retention_days = 0`) : un nombre de jours l'active, et le bot supprime alors chaque lot ce nombre de jours après son entrée (`src.backend.trash` ; `disco purge` à la main, lancement automatique avec la surveillance des données, jalon 4). Chaque lot est noté dans le journal de la corbeille (`_bot\_log\bin_journal.jsonl`, qui fait foi et n'est jamais purgé) et dans un manifeste `_lot.json` dans son dossier. Un lot n'est purgé qu'une fois entré dans un snapshot de l'archive (#86). L'âge se compte depuis la date du journal, un lot est purgé en entier, et un lot absent du journal ou dont le manifeste ne correspond pas n'est jamais purgé : il est signalé.
 6. Les catégories `bulk` (`Bulk` par défaut, `Night` déclaré dans `_bot`) ne sont jamais réorganisées : elles sont indexées et analysées, sans pages.
 
 ## Racine et configuration (`config.toml`, non versionné)
@@ -110,6 +110,7 @@ On n'écrit jamais un chemin en dur dans le code ni dans la doc : tout passe par
   - on ne réécrit un fichier que si la valeur change.
 - **Bases (décision du 2026.12.09, remplace « SQLite fait foi ») :**
   - **PostgreSQL, base principale et seule référence** (#119) : service sur la tour d'abord (bases `disco_sandbox` et `disco`), puis le serveur ; **jamais exposée sur Internet**, accès direct depuis le réseau privé (local, ou VPN en déplacement, #135), un rôle par usage ; migrations numérotées en fichiers SQL et table `schema_version` (#123) ; export `pg_dump` quotidien dans `_data/_base` (#125) ; cache des services en ligne dans un schéma `cache` aux tables `UNLOGGED`, exclu des exports (#126) ; recherche tolérante par `pg_trgm` et `unaccent` ; file de tâches partagée entre machines (`SELECT … FOR UPDATE SKIP LOCKED`) ;
+  - **trois schémas** (2026.12.10) : `library` (la discothèque), `userdata` (données de l'utilisateur), `cache` ; un export par schéma ; **les migrations ne se suppriment jamais** (un ancien export se met à jour en les rejouant) ;
   - **SQLite, base locale des copies** `light` et APK (#5, en attente) : mode WAL, `busy_timeout`, migrations versionnées (`PRAGMA user_version`), un seul écrivain (la synchronisation). Jamais base de référence ;
   - **synchronisation des copies** (#136) : les données de référence (catalogue, analyses, pages) descendent, en lecture seule ; les données de l'utilisateur (playlists, favoris, files de lecture, écoutes, demandes, décisions) se synchronisent **par opérations** et se fusionnent. Un identifiant créé sur une copie est provisoire jusqu'à confirmation par le serveur.
 - **Appareils et transferts (décision du 2026.12.09) :**
@@ -117,10 +118,19 @@ On n'écrit jamais un chemin en dur dans le code ni dans la doc : tout passe par
   - les journaux et rapports notent l'état de l'appareil : système, version, architecture, édition et version du logiciel (#129) ;
   - un transfert : empreinte et manifeste à l'origine, quarantaine et vérification à l'arrivée, accusé de réception, puis seulement l'original part à la corbeille de la machine d'origine (#132). Les analyses se font toujours sur le serveur ;
   - les dossiers `@…` de `_sort` sont des **sources**, jamais des machines.
+- **Archivage (décision du 2026.12.10, #86) :** un snapshot dédupliqué (restic) après chaque lot validé, avec l'export de la base au même moment (SQL brut non compressé, un par schéma) ; conservation sans limite de durée ; suppression seulement par lot de purge validé, sur place (#149) ; restauration toujours dans un dossier à part ; revenir à une version est un nouveau lot, l'historique ne se réécrit jamais. Le journal des changements (anciennes et nouvelles valeurs) donne l'historique par page (#147).
+- **Comptes et droits (décision du 2026.12.10, #144) :**
+  - rôles fixes, définis dans le code : `owner` (Master : unique, non transmissible, sans données d'utilisateur), `admin` (un `user` qui valide les lots et administre), `user` ;
+  - options : `contributor` (apporter des données ; délai et droit de veto), `delegate` (agir en tant que Master ; accordée par Master sur place) ;
+  - délégation : `admin` + `delegate` + mot de passe et second facteur de Master ; second facteur obligatoire pour Master et les admins (#145) ;
+  - **réduire des droits se fait à distance, en ajouter ou détruire se fait sur place** (#146) ;
+  - aucun compte nominatif dans le code : `disco init` crée Master puis le premier utilisateur avec le nom tapé ;
+  - demandes, signalements et liste d'achats sont au niveau de la discothèque, avec leur journal d'événements, jamais supprimés.
 - **Éditions (#130) :** `full` (tout), `light` (interface, lecteur, émetteur, décisions, base locale ; sans moteur d'analyse ni outils lourds), APK (jalon 10). Le lanceur ne démarre que les rôles activés sur l'appareil.
 - **Interfaces (décision du 2026.10.13) :**
   - **application Qt** (PySide6, LGPL) pour l'usage local : lecture directe de la base, un paquet à deux points d'entrée (navigation et configurateur), fiches riches dans un `QTextBrowser` (pas de QtWebEngine). Plus de pages HTML statiques ni d'export `.js` pour `file://` ;
   - **web** à l'étape 9 : pages générées par le serveur à partir de la base. Le choix Qt / web pourra être proposé à l'installation ;
+  - **une seule application par compte** (2026.12.10) : le volet latéral n'affiche que les onglets permis par le rôle ; les onglets d'administration demandent de retaper son mot de passe et le second facteur (#145) ; l'affichage des analyses est un réglage par appareil, avec cache local (#148) ;
   - **lecteur** au jalon 10 (#138) : critère non négociable, le Hi-Res sans perte de bout en bout ; moteur existant ou maison, à comparer ; télécommande façon HiBy Link (#139).
 
 ## Mode mentor

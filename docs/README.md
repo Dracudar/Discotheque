@@ -77,3 +77,11 @@ Le bot ne travaille jamais sur les fichiers bruts. Un fichier suit le cycle `_so
 - **Appareils** : chaque appareil est connu de la base (type, confiance, système, architecture, rôles, édition et version du logiciel). Journaux, rapports, tâches et transferts notent l'état de l'appareil concerné.
 - **Transferts vérifiés** : empreinte et manifeste à l'origine, quarantaine et vérification à l'arrivée, accusé de réception, puis seulement l'original part à la corbeille d'origine. Les analyses se font toujours sur le serveur.
 - **Éditions** : `full` (tout), `light` (sans moteur d'analyse ni outils lourds) et l'application Android.
+
+## Archivage, historique, comptes et droits (décision du 2026.12.10)
+
+- **Archivage par snapshots** : après chaque lot validé, un snapshot dédupliqué (restic) de la musique, des playlists, de la configuration, des journaux et de l'export de la base. Conservation sans limite de durée ; suppression seulement par un lot de purge validé, sur place. Une restauration se fait toujours dans un dossier à part ; revenir à une version est un nouveau lot.
+- **Historique** : le journal des changements de la base donne, pour chaque page, ce que chaque lot a changé, et une version simulée du catalogue à un lot donné, sans restaurer d'audio.
+- **Deux historiques séparés** : la discothèque (par lots) et les données de chaque utilisateur (schémas `library` et `userdata`). Une restauration de l'une ne touche jamais l'autre ; une piste absente d'une version devient « indisponible » pour l'utilisateur, sans quitter ses favoris.
+- **Comptes** : `owner` (Master, unique, non transmissible, sans données d'utilisateur), `admin` (valide les lots), `user`. Options `contributor` (apporter des données, avec délai et droit de veto) et `delegate` (agir en tant que Master). Second facteur obligatoire pour Master et les admins. Réduire des droits se fait à distance ; en ajouter ou détruire se fait sur place.
+- **Demandes, signalements et liste d'achats** : au niveau de la discothèque, avec leur journal d'événements (qui, quand, pourquoi) ; rien n'est supprimé, une demande refusée peut être rouverte.
