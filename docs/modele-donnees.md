@@ -147,7 +147,8 @@ Les champs listés sont le contenu attendu, pas le schéma définitif. `source` 
 | `kind` | personne, groupe, orchestre, chœur, autre |
 | `disambiguation` | mention qui distingue les homonymes (reprise de MusicBrainz ou saisie) |
 | `country`, `begin_year`, `end_year` | renseignements généraux (Wikidata, MusicBrainz) |
-| `follow_level` | niveau de suivi des sorties : 0 (présent seulement en invité, exclu par défaut, activable), normal, suivi, favori, exclu (#72). Donnée utilisateur |
+
+Le **niveau de suivi** (0 = présent seulement en invité, exclu par défaut, activable ; normal, suivi, favori, exclu, #72) est une donnée de l'utilisateur : il est dans `artist_follow` (schéma `userdata`, section 4.10), plus dans `artist` (2026.12.10).
 
 **`artist_alias`** : les autres noms d'un artiste.
 
@@ -178,7 +179,8 @@ Les champs listés sont le contenu attendu, pas le schéma définitif. `source` 
 | `name`, `kind` | nom ; film, série, jeu, extension (DLC), événement, chapitre, franchise, spectacle (comédie musicale) |
 | `parent_id` | projet parent : franchise → jeu → extension ou événement |
 | `year` | année de sortie |
-| `follow_level` | comme pour les artistes |
+
+Le niveau de suivi d'un projet est dans `project_follow` (section 4.10).
 
 **`project_studio`** : `project_id`, `studio_id`, `role` (développement, édition, production). **Le studio est rattaché au projet, pas à l'album** : pour une bande originale, l'artiste de l'album (`ALBUMARTIST`) se déduit du studio du projet (développement pour un jeu, production pour un film ou une série). Un sous-projet (extension, événement) hérite des studios de son parent, sauf s'il a les siens. Un cas qui ne rentre pas (album lié à plusieurs projets de studios différents) passe par une surcharge.
 
@@ -343,6 +345,42 @@ Les tables de travail (lots, actions et décisions, renommages, corbeille, file 
 - **Données de l'utilisateur** (playlists, favoris, files de lecture, écoutes, demandes, décisions) : modifiables sur tous les appareils. Elles se synchronisent **par opérations** (ajouté, retiré, déplacé, favori posé), fusionnées à partir de la dernière version commune ; seul un ordre contradictoire dans une playlist part en validation.
 - **Profil léger** : le sous-ensemble des données de référence copié sur un appareil qui affiche des pages ou lit de la musique (discographie : artistes, albums, pistes, fichiers présents sur l'appareil ; pas de mesures, spectres ni rapports). Défini une fois, partagé par l'édition `light` et l'application Android.
 - **Cache** des services en ligne : schéma `cache` à part, tables non journalisées, exclu des exports.
+- **Trois schémas** (2026.12.10) : `library` (la discothèque, tout ce qui précède sauf les données de l'utilisateur), `userdata` (section 4.10), `cache`. Un export par schéma ; chacun se restaure sans toucher aux autres.
+- **Journal des changements** : chaque modification d'une donnée de référence note l'entité, le champ, l'ancienne et la nouvelle valeur, le lot, la date, le compte et l'état de l'appareil (`device_state`). Il sert à la synchronisation des copies, au diff par page et à la version simulée du catalogue à un lot donné (#147).
+- Chaque opération d'un utilisateur note la **version de la discothèque** en cours (le dernier lot). Une donnée de l'utilisateur pointe toujours vers un identifiant permanent : une piste absente d'une version est « indisponible », jamais retirée.
+
+### 4.10 Comptes et données de l'utilisateur (2026.12.10)
+
+**Comptes** (#144) :
+
+| Table | Contenu |
+|---|---|
+| `account` | nom affiché, rôle (`owner`, `admin`, `user`), état (actif, suspendu), empreinte du mot de passe (scrypt), second facteur |
+| `account_capability` | options d'un compte (`contributor`, `delegate`) : état (en attente, active, annulée, bloquée), qui l'a accordée, quand, fin du délai |
+| `rights_log` | journal des droits : changement de rôle, d'option, de délégation, suspension ; compte auteur, état de l'appareil, délégation éventuelle par Master |
+| `account_device` | appareils associés à un compte : jeton (empreinte), appareil de confiance Master, révocation |
+
+Rôles fixes, définis dans le code : `owner` (Master, unique, non transmissible), `admin`, `user`. **Un compte `owner` n'a aucune donnée de l'utilisateur** : contrainte du schéma.
+
+**Données de l'utilisateur** (schéma `userdata`, une ligne par compte) : `artist_follow` et `project_follow` (niveau de suivi), favoris, playlists, files de lecture, écoutes.
+
+### 4.11 Demandes, signalements et achats (2026.12.10)
+
+Au niveau de la discothèque (schéma `library`), pas du profil :
+
+| Table | Contenu |
+|---|---|
+| `request` | type (page à créer, erreur signalée, achat, actualisation), objet, état |
+| `request_event` | créée, soutenue, refusée, rouverte, acceptée, prise en charge, faite ; compte, date, état de l'appareil, raison |
+| `request_support` | soutiens : quel compte soutient quelle demande |
+| `purchase_position` | position d'un contributeur sur une ligne d'achat : je m'en charge, plus tard, pas pour moi |
+
+Rien n'est supprimé : une demande refusée peut être rouverte. Cycle d'un achat : souhaité → pris en charge → acheté / ripé / téléchargé → arrivé (`transfer`) → rangé (lot).
+
+### 4.12 Archive (2026.12.10)
+
+- **`archive_snapshot`** : identifiant du snapshot restic, lot qui l'a déclenché, date, état de l'appareil (#86).
+- **Candidat à la purge** : marque posée sur un fichier qui n'a plus d'intérêt dans l'archive (fichier avec perte remplacé par un fichier sans perte validé) ; regroupés dans un lot de purge validé (#149).
 
 ## 5. Correspondance avec les tags
 
@@ -383,3 +421,4 @@ Les tags d'un fichier sont **déduits de la base** et écrits par lots validés.
 - [ ] Signe des marqueurs dans les titres, quand un nom de sortie contient lui-même des crochets (#82).
 - [ ] Lettre et format de l'identifiant public des fichiers ; marquage des identifiants provisoires.
 - [ ] Forme du journal des changements et des opérations de l'utilisateur (une table commune ou une par type de donnée).
+- [ ] Second facteur : où ranger son secret (table `account` ou table à part), et forme des codes de secours.
