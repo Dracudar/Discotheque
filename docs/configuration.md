@@ -126,8 +126,8 @@ type = "ignore"
 | `bot` | `<racine>\_bot` | installation de production |
 | `logs` | `<bot>\_log` | journal de toutes les actions du bot |
 | `output` | `<racine>\_data` | données générées |
-| `db` | `<output>\_base` | index SQLite, jamais effacé |
-| `cache` | `<output>\_cache` | réponses des services en ligne |
+| `db` | `<output>\_base` | exports quotidiens de la base PostgreSQL, jamais effacés (#125) |
+| `cache` | `<output>\_cache` | réponses des services en ligne ; **clé retirée avec #126** (cache dans PostgreSQL) |
 | `workspace` | `<racine>\_workspace` | travail du bot, sur des copies |
 | `process` | `<workspace>\_process` | copies en cours de traitement, jetables |
 | `in_review` | `<workspace>\_in_review` | résultats en attente de validation |
@@ -136,6 +136,8 @@ type = "ignore"
 | `trash` | `<workspace>\_bin` | corbeille |
 
 Un dossier écrit l'emporte ; ceux qui en dépendent le suivent s'ils ne sont pas écrits (déplacer `workspace` déplace ses cinq sous-dossiers). Par défaut, tous sont sur le même disque que la racine : les déplacements entre eux sont instantanés.
+
+À venir : la clé `quarantine` (défaut `<racine>\_quarantine`, arrivées externes contrôlées avant `_sort`, #131) et une section `[database]` pour la connexion à PostgreSQL (#121, sans mot de passe dans le fichier).
 
 `disco doctor` signale les anciens dossiers encore présents à la racine (`_to_delete`, `_reports`, `_log`, `_audit`), sauf celui que la configuration désigne encore.
 

@@ -20,7 +20,9 @@ src/
 │   ├── oplog.py       journal (_bot/_log) et rapport (_workspace/_reports) d'une opération
 │   ├── trash.py       corbeille par lots (_workspace/_bin) et sa purge
 │   ├── mirror.py      moteur miroir, corbeille de la destination
-│   ├── db.py          (1) SQLite : connexion, WAL, migrations
+│   ├── db.py          (1) PostgreSQL : connexion, rôles, migrations (Alembic)
+│   ├── (schema)       (1) définition unique des tables, source des deux bases (#152)
+│   ├── (local db)     (1, plus tard) SQLite : base locale des copies light
 │   └── tools.py       (2) ffmpeg, ffprobe, fpcalc
 ├── UI/                interfaces : elles ne font qu'afficher la base
 │   ├── qt/            (8) application de bureau : navigation, recherche, configurateur
@@ -41,7 +43,7 @@ Les dossiers marqués d'une étape n'existent pas encore : ils naissent avec le 
 | `core` | Entrée du programme : lit la ligne de commande, vérifie l'environnement, envoie chaque commande au mod qui la traite. Aucun traitement métier. | tout |
 | `mod/<nom>` | Un domaine métier (analyse, catalogue, règles, IA, copies). | `backend`, `UI`, `assets`, lui-même |
 | `UI` | Interfaces : application Qt (étape 8), web (étape 9). Elles lisent la base et n'y écrivent que des demandes et des réglages (favoris, « créer cette page »). Aucune règle métier. | `backend`, `assets` |
-| `backend` | Services communs sans métier : configuration, journaux, copie, base SQLite, outils externes. | `assets`, lui-même |
+| `backend` | Services communs sans métier : configuration, journaux, copie, accès à la base PostgreSQL, base locale SQLite, outils externes. | `assets`, lui-même |
 | `assets` | Fichiers intégrés au paquet (pas de code Python), lus par `importlib.resources`. | — |
 | racine de `src` | `__versions__.py` : lecteur de `assets/versions.toml`, les versions de la livraison, lisibles par toutes les couches. `__main__.py` : lancement, comme `core`. | rien de `src` (sauf `__main__.py`) |
 
@@ -54,21 +56,25 @@ Les dossiers marqués d'une étape n'existent pas encore : ils naissent avec le 
 
 ## Circulation par la base
 
-Les `mod` communiquent **par la base SQLite** : chacun lit ou écrit la base, aucun n'appelle les autres.
+Les `mod` communiquent **par la base** (PostgreSQL, base principale) : chacun lit ou écrit la base, aucun n'appelle les autres.
 
 ```
-musique ──► mod/analysis ──┐                  ┌──► UI/qt  (application locale)
-web ──────► mod/catalog ───┤                  │
-            mod/rules ─────┼──► base SQLite ──┤
-            mod/ai ────────┘        ▲         └──► UI/web (étape 9, serveur)
-                                    │
-                demandes et réglages des interfaces
+musique ──► mod/analysis ──┐                      ┌──► UI/qt  (application locale)
+web ──────► mod/catalog ───┤                      │
+            mod/rules ─────┼──► base PostgreSQL ──┼──► UI/web (étape 9, serveur)
+            mod/ai ────────┘          ▲           │
+                                      │           └──► copies locales SQLite
+                demandes et réglages des interfaces     (light, Android) ⇄ synchronisation
 ```
 
 - Les interfaces ne lisent que la base : elles fonctionnent hors ligne, et l'application Qt et le web montrent la même chose.
 - Une action de l'utilisateur qui demande un traitement (rechercher et créer une page absente, par exemple) est écrite dans la base ; le mod concerné la traite à son passage. Une interface n'appelle jamais un mod.
 - Les requêtes de lecture communes aux deux interfaces remontent dans `backend/`.
 - L'IA est facultative : sans elle, les traductions sont simplement absentes de la base.
+- **Copies locales** (édition `light`, application Android) : elles travaillent toujours sur leur base SQLite, connectées ou non, et se synchronisent avec la base principale. Les données de référence descendent en lecture seule ; les données de l'utilisateur et les demandes remontent par opérations. Même principe : une demande est écrite dans la base (locale), puis traitée par le mod concerné une fois synchronisée.
+- **Schémas de la base** : `library` (la discothèque, écrite par les mods), `userdata` (données de chaque utilisateur, écrites à la demande des interfaces), `cache` (réponses des services en ligne). Les interfaces n'affichent que les onglets et les données permis par le rôle du compte.
+- **Définition unique du schéma** (#152) : les tables des deux bases sont décrites une seule fois, dans `backend/` (SQLAlchemy Core), chacune avec sa ou ses bases (`pg`, `sqlite`). Les migrations PostgreSQL (Alembic) et les scripts SQLite numérotés en sont tirés ; les copies locales n'appliquent que ces scripts, sans SQLAlchemy. Une table commune a donc forcément le même nom et les mêmes colonnes des deux côtés, ce que la synchronisation suppose.
+- **Éditions** : l'édition `light` est construite sans `mod/analysis` ni `mod/ai` ; la règle de dépendance (un mod n'importe jamais un autre mod) rend ce découpage possible sans toucher au code.
 
 ## Où ranger un nouveau module
 
