@@ -20,7 +20,8 @@ src/
 │   ├── oplog.py       journal (_bot/_log) et rapport (_workspace/_reports) d'une opération
 │   ├── trash.py       corbeille par lots (_workspace/_bin) et sa purge
 │   ├── mirror.py      moteur miroir, corbeille de la destination
-│   ├── db.py          (1) PostgreSQL : connexion, rôles, migrations
+│   ├── db.py          (1) PostgreSQL : connexion, rôles, migrations (Alembic)
+│   ├── (schema)       (1) définition unique des tables, source des deux bases (#152)
 │   ├── (local db)     (1, plus tard) SQLite : base locale des copies light
 │   └── tools.py       (2) ffmpeg, ffprobe, fpcalc
 ├── UI/                interfaces : elles ne font qu'afficher la base
@@ -72,6 +73,7 @@ web ──────► mod/catalog ───┤                      │
 - L'IA est facultative : sans elle, les traductions sont simplement absentes de la base.
 - **Copies locales** (édition `light`, application Android) : elles travaillent toujours sur leur base SQLite, connectées ou non, et se synchronisent avec la base principale. Les données de référence descendent en lecture seule ; les données de l'utilisateur et les demandes remontent par opérations. Même principe : une demande est écrite dans la base (locale), puis traitée par le mod concerné une fois synchronisée.
 - **Schémas de la base** : `library` (la discothèque, écrite par les mods), `userdata` (données de chaque utilisateur, écrites à la demande des interfaces), `cache` (réponses des services en ligne). Les interfaces n'affichent que les onglets et les données permis par le rôle du compte.
+- **Définition unique du schéma** (#152) : les tables des deux bases sont décrites une seule fois, dans `backend/` (SQLAlchemy Core), chacune avec sa ou ses bases (`pg`, `sqlite`). Les migrations PostgreSQL (Alembic) et les scripts SQLite numérotés en sont tirés ; les copies locales n'appliquent que ces scripts, sans SQLAlchemy. Une table commune a donc forcément le même nom et les mêmes colonnes des deux côtés, ce que la synchronisation suppose.
 - **Éditions** : l'édition `light` est construite sans `mod/analysis` ni `mod/ai` ; la règle de dépendance (un mod n'importe jamais un autre mod) rend ce découpage possible sans toucher au code.
 
 ## Où ranger un nouveau module
